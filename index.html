@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Happy Birthday Akshara - Epic Minecraft Kingdom</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #87CEEB;
+            font-family: 'Press Start 2P', cursive;
+            user-select: none;
+        }
+        #canvas-container { 
+            width: 100vw; 
+            height: 100vh; 
+            display: block; 
+        }
+        
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+            box-sizing: border-box;
+            z-index: 10;
+        }
+
+        #intro-screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            transition: opacity 2s;
+            backdrop-filter: blur(5px);
+        }
+        
+        .minecraft-title {
+            font-size: clamp(20px, 4vw, 60px);
+            color: #FFD700;
+            text-shadow: 4px 4px 0px #3f3f3f;
+            text-align: center;
+            line-height: 1.5;
+            margin-bottom: 20px;
+            animation: bounceTitle 2s infinite;
+        }
+        
+        .minecraft-subtitle {
+            font-size: clamp(10px, 1.5vw, 20px);
+            color: #FFFFFF;
+            text-shadow: 2px 2px 0px #3f3f3f;
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .loading-bar-container {
+            width: 300px;
+            height: 20px;
+            border: 2px solid #fff;
+            padding: 2px;
+            background: #000;
+        }
+        .loading-bar-fill {
+            height: 100%;
+            width: 0%;
+            background-color: #5C9E47;
+            transition: width 0.2s;
+        }
+
+        @keyframes bounceTitle {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .crosshair {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 20px; height: 20px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+        .crosshair::before, .crosshair::after {
+            content: ''; position: absolute; background: rgba(255,255,255,0.8);
+        }
+        .crosshair::before { top: 9px; left: 0; width: 20px; height: 2px; }
+        .crosshair::after { top: 0; left: 9px; width: 2px; height: 20px; }
+
+        .coords {
+            color: #FFF;
+            text-shadow: 2px 2px 0 #000;
+            font-size: 12px;
+        }
+        
+        .hotbar {
+            display: flex;
+            gap: 4px;
+            align-self: center;
+            margin-bottom: 10px;
+        }
+        .slot {
+            width: 40px; height: 40px;
+            background: rgba(0,0,0,0.4);
+            border: 2px solid #888;
+            box-shadow: inset 2px 2px 0px #000;
+        }
+        .slot.selected {
+            border-color: #fff;
+            background: rgba(100,100,100,0.4);
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="intro-screen">
+        <div class="minecraft-title">HAPPY BIRTHDAY<br>AKSHARA</div>
+        <div class="minecraft-subtitle">Creating Your World...</div>
+        <div class="loading-bar-container">
+            <div class="loading-bar-fill" id="progress"></div>
+        </div>
+    </div>
+
+    <div id="ui-layer">
+        <div class="coords">XYZ: <span id="xyz">0, 80, 0</span></div>
+        <div class="crosshair"></div>
+        <div class="hotbar">
+            <div class="slot selected"></div>
+            <div class="slot"></div>
+            <div class="slot"></div>
+            <div class="slot"></div>
+            <div class="slot"></div>
+            <div class="slot"></div>
+            <div class="slot"></div>
+            <div class="slot"></div>
+            <div class="slot"></div>
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/simplex-noise/2.4.0/simplex-noise.min.js"></script>
+
+    <script>
+        const CONFIG = {
+            chunkSize: 128,
+            renderDistance: 200,
+            bgColor: 0x87CEEB,
+            fogColor: 0x87CEEB,
+            buildSpeed: 50 
+        };
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(CONFIG.bgColor);
+        scene.fog = new THREE.Fog(CONFIG.fogColor, 50, 250);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(-100, 80, 100);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxPolarAngle = Math.PI / 2 - 0.05;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.5;
+
+        function generateMCMap(colorHex, noiseLevel=0.1, type='standard') {
+            const size = 64;
+            const canvas = document.createElement('canvas');
+            canvas.width = size; canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            
+            ctx.fillStyle = colorHex;
+            ctx.fillRect(0,0,size,size);
+            
+            for(let i=0; i<400; i++) {
+                const x = Math.floor(Math.random()*size);
+                const y = Math.floor(Math.random()*size);
+                const shade = (Math.random()-0.5) * 255 * noiseLevel;
+                const alpha = 0.15;
+                ctx.fillStyle = shade > 0 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`;
+                const s = Math.floor(Math.random()*4)+1;
+                ctx.fillRect(x,y,s,s);
+            }
+
+            if(type === 'bricks') {
+                ctx.fillStyle = "rgba(0,0,0,0.2)";
+                for(let y=0; y<size; y+=16) {
+                    ctx.fillRect(0, y, size, 2);
+                    for(let x=0; x<size; x+=32) {
+                        const off = (y/16)%2===0 ? 0 : 16;
+                        ctx.fillRect(x+off, y, 2, 16);
+                    }
+                }
+            } else if (type === 'planks') {
+                ctx.fillStyle = "rgba(0,0,0,0.15)";
+                for(let y=0; y<size; y+=16) { 
+                    ctx.fillRect(0, y, size, 2); 
+                    for(let k=0; k<10; k++) {
+                        ctx.fillRect(Math.random()*size, y+Math.random()*16, Math.random()*10, 2);
+                    }
+                }
+            } else if (type === 'cobble') {
+                ctx.strokeStyle = "rgba(0,0,0,0.15)";
+                for(let i=0; i<20; i++) {
+                    ctx.strokeRect(Math.random()*size, Math.random()*size, 10+Math.random()*10, 10+Math.random()*10);
+                }
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.magFilter = THREE.NearestFilter; 
+            tex.minFilter = THREE.NearestFilter;
+            return tex;
+        }
+
+        const MATS = {
+            grass_top: new THREE.MeshStandardMaterial({ map: generateMCMap('#5C9E47', 0.2) }),
+            grass_side: new THREE.MeshStandardMaterial({ map: generateMCMap('#4d3a28', 0.2) }),
+            dirt: new THREE.MeshStandardMaterial({ map: generateMCMap('#4d3a28', 0.2) }),
+            stone: new THREE.MeshStandardMaterial({ map: generateMCMap('#7d7d7d', 0.15, 'standard') }),
+            cobble: new THREE.MeshStandardMaterial({ map: generateMCMap('#505050', 0.3, 'cobble') }),
+            stone_brick: new THREE.MeshStandardMaterial({ map: generateMCMap('#757575', 0.1, 'bricks') }),
+            mossy_brick: new THREE.MeshStandardMaterial({ map: generateMCMap('#607060', 0.2, 'bricks') }),
+            wood_plank: new THREE.MeshStandardMaterial({ map: generateMCMap('#8f6946', 0.1, 'planks') }),
+            wood_log: new THREE.MeshStandardMaterial({ map: generateMCMap('#453322', 0.2) }),
+            wood_log_top: new THREE.MeshStandardMaterial({ map: generateMCMap('#75593d', 0.1) }),
+            leaves: new THREE.MeshStandardMaterial({ map: generateMCMap('#3a8c3a', 0.3), transparent:true, alphaTest:0.5 }),
+            glass: new THREE.MeshStandardMaterial({ color: 0x88ccff, transparent: true, opacity: 0.3 }),
+            water: new THREE.MeshStandardMaterial({ color: 0x3366ff, transparent: true, opacity: 0.6 }),
+            gold: new THREE.MeshStandardMaterial({ map: generateMCMap('#ffd700', 0.1) }),
+            torch: new THREE.MeshBasicMaterial({ color: 0xffd700 }),
+            obsidian: new THREE.MeshStandardMaterial({ map: generateMCMap('#1a1a2e', 0.1) }),
+            roof: new THREE.MeshStandardMaterial({ map: generateMCMap('#4a2e24', 0.15, 'planks') })
+        };
+
+        const chunks = {}; 
+        
+        function setBlock(x, y, z, type) {
+            const key = `${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`;
+            chunks[key] = type;
+        }
+
+        function getBlock(x, y, z) {
+            const key = `${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`;
+            return chunks[key];
+        }
+
+        function buildLine(x1, y1, z1, x2, y2, z2, type) {
+            let x = Math.floor(x1), y = Math.floor(y1), z = Math.floor(z1);
+            const dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1), dz = Math.abs(z2 - z1);
+            const sx = x1 < x2 ? 1 : -1, sy = y1 < y2 ? 1 : -1, sz = z1 < z2 ? 1 : -1;
+            
+            if (dx >= dy && dx >= dz) {
+                let p1 = 2 * dy - dx, p2 = 2 * dz - dx;
+                while (x !== Math.floor(x2)) {
+                    setBlock(x, y, z, type);
+                    x += sx;
+                    if (p1 >= 0) { y += sy; p1 -= 2 * dx; }
+                    if (p2 >= 0) { z += sz; p2 -= 2 * dx; }
+                    p1 += 2 * dy; p2 += 2 * dz;
+                }
+            } else if (dy >= dx && dy >= dz) {
+                let p1 = 2 * dx - dy, p2 = 2 * dz - dy;
+                while (y !== Math.floor(y2)) {
+                    setBlock(x, y, z, type);
+                    y += sy;
+                    if (p1 >= 0) { x += sx; p1 -= 2 * dy; }
+                    if (p2 >= 0) { z += sz; p2 -= 2 * dy; }
+                    p1 += 2 * dx; p2 += 2 * dz;
+                }
+            } else {
+                let p1 = 2 * dy - dz, p2 = 2 * dx - dz;
+                while (z !== Math.floor(z2)) {
+                    setBlock(x, y, z, type);
+                    z += sz;
+                    if (p1 >= 0) { y += sy; p1 -= 2 * dz; }
+                    if (p2 >= 0) { x += sx; p2 -= 2 * dz; }
+                    p1 += 2 * dy; p2 += 2 * dx;
+                }
+            }
+        }
+
+        function buildCircle(cx, cy, cz, r, type, axis='y', fill=false) {
+            const rSq = r * r;
+            for (let i = -r; i <= r; i++) {
+                for (let j = -r; j <= r; j++) {
+                    const dist = i*i + j*j;
+                    if (dist <= rSq && (fill || dist >= (r-1)*(r-1))) {
+                        if (axis === 'y') setBlock(cx+i, cy, cz+j, type);
+                        if (axis === 'x') setBlock(cx, cy+i, cz+j, type);
+                        if (axis === 'z') setBlock(cx+i, cy+j, cz, type);
+                    }
+                }
+            }
+        }
+
+        function buildCylinder(cx, cz, yBase, h, r, type, fill=false) {
+            for(let y=0; y<h; y++) {
+                buildCircle(cx, yBase+y, cz, r, type, 'y', fill);
+            }
+        }
+
+        function buildBox(x, y, z, w, h, d, type, hollow=false) {
+            for(let ix=0; ix<w; ix++) {
+                for(let iy=0; iy<h; iy++) {
+                    for(let iz=0; iz<d; iz++) {
+                        if(hollow && ix>0 && ix<w-1 && iy>0 && iy<h-1 && iz>0 && iz<d-1) continue;
+                        setBlock(x+ix, y+iy, z+iz, type);
+                    }
+                }
+            }
+        }
+
+        function buildGothicArch(x1, z1, x2, z2, yBase, width, height, type) {
+            const midX = (x1+x2)/2;
+            const midZ = (z1+z2)/2;
+            const dist = Math.sqrt(Math.pow(x2-x1, 2) + Math.pow(z2-z1, 2));
+            
+            for(let t=0; t<=1; t+=0.02) {
+                const px = x1 + (x2-x1)*t;
+                const pz = z1 + (z2-z1)*t;
+                const py = yBase + (-4 * height * Math.pow(t - 0.5, 2) + height);
+                
+                for(let w=-Math.floor(width/2); w<=Math.floor(width/2); w++) {
+                    if(Math.abs(x2-x1) > Math.abs(z2-z1)) {
+                         setBlock(Math.floor(px), Math.floor(py), Math.floor(pz)+w, type);
+                         setBlock(Math.floor(px), Math.floor(py)+1, Math.floor(pz)+w, type);
+                    } else {
+                         setBlock(Math.floor(px)+w, Math.floor(py), Math.floor(pz), type);
+                         setBlock(Math.floor(px)+w, Math.floor(py)+1, Math.floor(pz), type);
+                    }
+                }
+            }
+        }
+
+        function buildFlyingButtress(x1, z1, x2, z2, yBase, height, type) {
+            const steps = 30;
+            for(let i=0; i<steps; i++) {
+                const t = i/steps;
+                const px = x1 + (x2-x1)*t;
+                const pz = z1 + (z2-z1)*t;
+                const py = yBase + Math.sin(t * Math.PI / 2) * height;
+                
+                setBlock(Math.floor(px), Math.floor(py), Math.floor(pz), type);
+                setBlock(Math.floor(px), Math.floor(py)+1, Math.floor(pz), type);
+                
+                if(i===0) {
+                     for(let y=0; y<py; y++) setBlock(Math.floor(px), Math.floor(yBase+y), Math.floor(pz), type);
+                }
+            }
+        }
+
+        function buildSpiralStaircase(cx, cz, yBase, h, r, type) {
+            for(let y=0; y<h; y++) {
+                const angle = (y / 8) * Math.PI * 2;
+                const x = Math.floor(cx + Math.cos(angle) * r);
+                const z = Math.floor(cz + Math.sin(angle) * r);
+                setBlock(x, yBase+y, z, type);
+                setBlock(cx, yBase+y, cz, 'cobble');
+            }
+        }
+
+        function buildRoofPyramid(x, z, y, size, type) {
+            for(let i=0; i<size/2; i++) {
+                for(let k = -size/2 + i; k <= size/2 - i; k++) {
+                     setBlock(Math.floor(x+k), Math.floor(y+i), Math.floor(z - size/2 + i), type);
+                     setBlock(Math.floor(x+k), Math.floor(y+i), Math.floor(z + size/2 - i), type);
+                }
+                for(let k = -size/2 + i; k <= size/2 - i; k++) {
+                     setBlock(Math.floor(x - size/2 + i), Math.floor(y+i), Math.floor(z+k), type);
+                     setBlock(Math.floor(x + size/2 - i), Math.floor(y+i), Math.floor(z+k), type);
+                }
+            }
+        }
+
+        function generateKingdom() {
+            const simplex = new SimplexNoise();
+            for(let x=-80; x<80; x++) {
+                for(let z=-80; z<80; z++) {
+                    const d = Math.sqrt(x*x + z*z);
+                    
+                    if(d < 45) {
+                        setBlock(x, 10, z, 'cobble');
+                        continue;
+                    }
+                    
+                    let h = Math.floor(simplex.noise2D(x*0.015, z*0.015) * 15 + 10);
+                    if (d > 55 && d < 70) h = 3; 
+                    
+                    for(let y=0; y<=h; y++) {
+                        if(y===h && y > 4) setBlock(x, y, z, 'grass_top');
+                        else if (y > h-3) setBlock(x, y, z, 'dirt');
+                        else setBlock(x, y, z, 'stone');
+                    }
+                    if(h < 6) {
+                        for(let w=h+1; w<=6; w++) setBlock(x, w, z, 'water');
+                    }
+                    if(h > 6 && Math.random() < 0.01) buildTree(x, h+1, z);
+                }
+            }
+
+            const baseY = 11;
+            
+            const kw = 20; 
+            const kl = 40; 
+            const kh = 30; 
+            
+            buildBox(-10, baseY, -20, 20, kh, 40, 'stone_brick', true);
+            buildBox(-20, baseY, -10, 40, kh-5, 20, 'stone_brick', true);
+
+            [ [-10,-20], [9,-20], [-10,19], [9,19] ].forEach(p => {
+                buildBox(p[0], baseY, p[1], 2, kh, 2, 'mossy_brick');
+            });
+
+            for(let z=-16; z<=16; z+=6) {
+                buildFlyingButtress(-10, z, -16, z, baseY+15, 5, 'stone_brick');
+                buildFlyingButtress(10, z, 16, z, baseY+15, 5, 'stone_brick');
+            }
+
+            buildRoofPyramid(0, 0, baseY+kh, 22, 'roof'); 
+            buildRoofPyramid(0, -15, baseY+kh, 18, 'roof'); 
+            buildRoofPyramid(0, 15, baseY+kh, 18, 'roof'); 
+            
+            const towers = [
+                {x: -25, z: -25}, {x: 25, z: -25},
+                {x: -25, z: 25}, {x: 25, z: 25}
+            ];
+            
+            towers.forEach(t => {
+                buildCylinder(t.x, t.z, baseY, 25, 6, 'stone_brick');
+                buildCylinder(t.x, t.z, baseY+10, 2, 7, 'mossy_brick');
+                buildCylinder(t.x, t.z, baseY+20, 2, 7, 'mossy_brick');
+                buildCylinder(t.x, t.z, baseY+25, 8, 7, 'stone_brick', true);
+                setBlock(t.x+7, baseY+28, t.z, 'glass');
+                setBlock(t.x-7, baseY+28, t.z, 'glass');
+                for(let i=0; i<8; i++) buildCircle(t.x, baseY+33+i, t.z, 7-i, 'roof', 'y', true);
+                for(let i=0; i<5; i++) setBlock(t.x, baseY+41+i, t.z, 'wood_log');
+                setBlock(t.x+1, baseY+44, t.z, 'gold');
+                setBlock(t.x+2, baseY+44, t.z, 'gold');
+            });
+
+            towers.forEach(t => {
+                const midX = t.x / 2;
+                const midZ = t.z / 2;
+                buildLine(t.x, baseY+15, t.z, 0, baseY+15, 0, 'wood_plank');
+                buildLine(t.x, baseY+16, t.z, 0, baseY+16, 0, 'wood_log');
+            });
+
+            buildBox(-6, baseY, 30, 12, 15, 8, 'mossy_brick', true);
+            for(let x=-3; x<=3; x++) {
+                for(let y=baseY; y<baseY+8; y++) setBlock(x, y, 30, null); 
+                for(let y=baseY; y<baseY+8; y++) setBlock(x, y, 38, null); 
+            }
+            for(let x=-3; x<=3; x+=2) {
+                for(let y=baseY+4; y<baseY+7; y++) setBlock(x, y, 30, 'wood_log');
+            }
+
+            buildBox(-4, 10, 38, 8, 1, 20, 'wood_plank'); 
+            buildLine(-4, 11, 38, -4, 11, 58, 'wood_log'); 
+            buildLine(3, 11, 38, 3, 11, 58, 'wood_log'); 
+
+            for(let y=baseY+5; y<baseY+kh-5; y+=4) {
+                 setBlock(0, y, 20, 'glass');
+                 setBlock(0, y+1, 20, 'glass');
+                 setBlock(0, y, -20, 'glass');
+                 setBlock(0, y+1, -20, 'glass');
+            }
+            
+            const torchLocs = [
+                [-6, 38], [5, 38], 
+                [-4, 58], [3, 58], 
+                [-25, -18], [25, -18] 
+            ];
+            torchLocs.forEach(l => {
+                setBlock(l[0], baseY+6, l[1], 'torch');
+            });
+        }
+
+        function buildTree(x, y, z) {
+            const h = 4 + Math.floor(Math.random()*3);
+            for(let i=0; i<h; i++) setBlock(x, y+i, z, 'wood_log');
+            for(let lx=-2; lx<=2; lx++) {
+                for(let lz=-2; lz<=2; lz++) {
+                    for(let ly=h-1; ly<=h+1; ly++) {
+                        if(Math.abs(lx)+Math.abs(lz) < 3) setBlock(x+lx, y+ly, z+lz, 'leaves');
+                    }
+                }
+            }
+        }
+
+        const geometry = new THREE.BoxGeometry(1, 1, 1);
+        const meshes = {};
+
+        function renderWorld() {
+            const groups = {};
+            
+            Object.keys(chunks).forEach(key => {
+                const type = chunks[key];
+                if (!type) return;
+                
+                if(!groups[type]) groups[type] = [];
+                const [x, y, z] = key.split(',').map(Number);
+                groups[type].push(x, y, z);
+            });
+
+            Object.keys(groups).forEach(type => {
+                const coords = groups[type];
+                const count = coords.length / 3;
+                
+                const mesh = new THREE.InstancedMesh(geometry, MATS[type], count);
+                const dummy = new THREE.Object3D();
+                
+                for(let i=0; i<count; i++) {
+                    dummy.position.set(coords[i*3], coords[i*3+1], coords[i*3+2]);
+                    dummy.updateMatrix();
+                    mesh.setMatrixAt(i, dummy.matrix);
+                }
+                
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                if(type === 'glass' || type === 'leaves' || type === 'torch' || type === 'water') mesh.castShadow = false;
+                
+                scene.add(mesh);
+                meshes[type] = mesh;
+            });
+        }
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        sunLight.position.set(100, 200, 50);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 4096;
+        sunLight.shadow.mapSize.height = 4096;
+        sunLight.shadow.camera.left = -150;
+        sunLight.shadow.camera.right = 150;
+        sunLight.shadow.camera.top = 150;
+        sunLight.shadow.camera.bottom = -150;
+        sunLight.shadow.bias = -0.0005;
+        scene.add(sunLight);
+
+        const progressBar = document.getElementById('progress');
+        let progress = 0;
+        
+        function init() {
+            // Speak Wish
+            if ('speechSynthesis' in window) {
+                const msg = new SpeechSynthesisUtterance("Happy Birthday Akshara");
+                msg.rate = 0.9;
+                msg.pitch = 1.2;
+                window.speechSynthesis.speak(msg);
+            }
+
+            setTimeout(() => {
+                progress = 50;
+                progressBar.style.width = '50%';
+                generateKingdom();
+                
+                setTimeout(() => {
+                    progress = 100;
+                    progressBar.style.width = '100%';
+                    renderWorld();
+                    
+                    // Wait 4 seconds for the wish to be seen/heard
+                    setTimeout(() => {
+                        document.getElementById('intro-screen').style.opacity = 0;
+                        setTimeout(() => {
+                             document.getElementById('intro-screen').style.display = 'none';
+                        }, 2000);
+                        
+                        camera.position.set(0, 150, 150);
+                    }, 4000);
+                }, 100);
+            }, 100);
+        }
+
+        const clock = new THREE.Clock();
+        const xyzEl = document.getElementById('xyz');
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = clock.getElapsedTime();
+            controls.update();
+
+            if(meshes['water']) meshes['water'].position.y = Math.sin(time) * 0.1;
+            
+            if(meshes['torch']) meshes['torch'].material.color.setHSL(0.1, 1, 0.5 + Math.random()*0.5);
+
+            const px = Math.round(camera.position.x);
+            const py = Math.round(camera.position.y);
+            const pz = Math.round(camera.position.z);
+            xyzEl.innerText = `${px}, ${py}, ${pz}`;
+            
+            renderer.render(scene, camera);
+        }
+
+        init();
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+</html>
